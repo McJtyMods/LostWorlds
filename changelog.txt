@@ -1,3 +1,6 @@
+1.20-1.0.1:
+- Datapacks can override the noise generator's sea level, including for Normal worlds that use another mod's terrain settings.
+
 1.20-1.0.0:
 - Fixed low custom sea levels in Islands worlds generating solid deepslate where the ocean should be.
 
