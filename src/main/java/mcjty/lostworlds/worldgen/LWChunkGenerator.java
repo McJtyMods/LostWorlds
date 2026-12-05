@@ -48,20 +48,32 @@ public class LWChunkGenerator extends NoiseBasedChunkGenerator implements ILostW
     public static final float GROUND_SCALE = 3.0f;
 
     private final LWSettings lwSettings;
+    private final Holder<NoiseGeneratorSettings> sourceNoiseSettings;
     private final NoiseGeneratorPerlin groundNoise; // For the deep ground in the ocean
     private Level cachedLevel;
 
     public static final MapCodec<LWChunkGenerator> CODEC = RecordCodecBuilder.mapCodec((instance) -> instance.group(
                 LWSettings.CODEC.fieldOf("lwsettings").forGetter(LWChunkGenerator::getLwSettings),
                 BiomeSource.CODEC.fieldOf("biome_source").forGetter(ChunkGenerator::getBiomeSource),
-                NoiseGeneratorSettings.CODEC.fieldOf("settings").forGetter(NoiseBasedChunkGenerator::generatorSettings))
+                NoiseGeneratorSettings.CODEC.fieldOf("settings").forGetter(generator -> generator.sourceNoiseSettings))
             .apply(instance, instance.stable(LWChunkGenerator::new)));
 
     public LWChunkGenerator(LWSettings lwSettings, BiomeSource source, Holder<NoiseGeneratorSettings> settings) {
-        super(source, settings);
+        super(source, withNoiseSeaLevel(settings, lwSettings.noiseSeaLevel()));
         this.lwSettings = lwSettings;
+        this.sourceNoiseSettings = settings;
         RandomSource rand = new LegacyRandomSource(0L);
         this.groundNoise = new NoiseGeneratorPerlin(rand, 4);
+    }
+
+    private static Holder<NoiseGeneratorSettings> withNoiseSeaLevel(Holder<NoiseGeneratorSettings> settings, Integer seaLevel) {
+        if (seaLevel == null) {
+            return settings;
+        }
+        NoiseGeneratorSettings base = settings.value();
+        return Holder.direct(new NoiseGeneratorSettings(base.noiseSettings(), base.defaultBlock(), base.defaultFluid(),
+                base.noiseRouter(), base.surfaceRule(), base.spawnTarget(), seaLevel, base.disableMobGeneration(),
+                base.isAquifersEnabled(), base.oreVeinsEnabled(), base.useLegacyRandomSource()));
     }
 
     public LWSettings getLwSettings() {
