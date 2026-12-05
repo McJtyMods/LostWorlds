@@ -1,5 +1,6 @@
 package mcjty.lostworlds.worldgen;
 
+import com.google.common.base.Suppliers;
 import com.mojang.serialization.MapCodec;
 import com.mojang.serialization.codecs.RecordCodecBuilder;
 import mcjty.lostcities.varia.NoiseGeneratorPerlin;
@@ -7,11 +8,13 @@ import mcjty.lostworlds.LostWorlds;
 import mcjty.lostcities.api.ILostWorldsChunkGenerator;
 import mcjty.lostworlds.compat.LostCitiesCompat;
 import net.minecraft.core.*;
+import net.minecraft.core.component.DataComponentMap;
 import net.minecraft.core.registries.Registries;
-import net.minecraft.resources.ResourceKey;
 import net.minecraft.resources.Identifier;
+import net.minecraft.resources.ResourceKey;
 import net.minecraft.server.level.ServerLevel;
 import net.minecraft.server.level.WorldGenRegion;
+import net.minecraft.tags.TagKey;
 import net.minecraft.util.Mth;
 import net.minecraft.util.RandomSource;
 import net.minecraft.world.level.ChunkPos;
@@ -36,6 +39,8 @@ import org.jetbrains.annotations.NotNull;
 import java.util.ArrayList;
 import java.util.List;
 import java.util.Set;
+import java.util.function.Supplier;
+import java.util.stream.Stream;
 
 public class LWChunkGenerator extends NoiseBasedChunkGenerator implements ILostWorldsChunkGenerator {
 
@@ -49,20 +54,43 @@ public class LWChunkGenerator extends NoiseBasedChunkGenerator implements ILostW
     public static final float GROUND_SCALE = 3.0f;
 
     private final LWSettings lwSettings;
+    private final Holder<NoiseGeneratorSettings> sourceNoiseSettings;
     private final NoiseGeneratorPerlin groundNoise; // For the deep ground in the ocean
     private Level cachedLevel;
 
     public static final MapCodec<LWChunkGenerator> CODEC = RecordCodecBuilder.mapCodec((instance) -> instance.group(
                 LWSettings.CODEC.fieldOf("lwsettings").forGetter(LWChunkGenerator::getLwSettings),
                 BiomeSource.CODEC.fieldOf("biome_source").forGetter(ChunkGenerator::getBiomeSource),
-                NoiseGeneratorSettings.CODEC.fieldOf("settings").forGetter(NoiseBasedChunkGenerator::generatorSettings))
+                NoiseGeneratorSettings.CODEC.fieldOf("settings").forGetter(generator -> generator.sourceNoiseSettings))
             .apply(instance, instance.stable(LWChunkGenerator::new)));
 
     public LWChunkGenerator(LWSettings lwSettings, BiomeSource source, Holder<NoiseGeneratorSettings> settings) {
-        super(source, settings);
+        super(source, withNoiseSeaLevel(settings, lwSettings.noiseSeaLevel()));
         this.lwSettings = lwSettings;
+        this.sourceNoiseSettings = settings;
         RandomSource rand = new LegacyRandomSource(0L);
         this.groundNoise = new NoiseGeneratorPerlin(rand, 4);
+    }
+
+    private static Holder<NoiseGeneratorSettings> withNoiseSeaLevel(Holder<NoiseGeneratorSettings> settings, Integer seaLevel) {
+        if (seaLevel == null) {
+            return settings;
+        }
+        if (settings instanceof Holder.Reference<NoiseGeneratorSettings> reference) {
+            return new SeaLevelNoiseSettings(reference, seaLevel);
+        }
+        return Holder.direct(copyNoiseSettings(settings.value(), seaLevel));
+    }
+
+    private static NoiseGeneratorSettings copyNoiseSettings(NoiseGeneratorSettings base, int seaLevel) {
+        return new NoiseGeneratorSettings(base.noiseSettings(), base.defaultBlock(), base.defaultFluid(),
+                base.noiseRouter(), base.surfaceRule(), base.spawnTarget(), seaLevel, base.disableMobGeneration(),
+                base.isAquifersEnabled(), base.oreVeinsEnabled(), base.useLegacyRandomSource());
+    }
+
+    @Override
+    public boolean stable(ResourceKey<NoiseGeneratorSettings> expectedPreset) {
+        return lwSettings.noiseSeaLevel() == null && super.stable(expectedPreset);
     }
 
     public LWSettings getLwSettings() {
@@ -425,5 +453,53 @@ public class LWChunkGenerator extends NoiseBasedChunkGenerator implements ILostW
     @Override
     protected MapCodec<? extends ChunkGenerator> codec() {
         return CODEC;
+    }
+
+    /**
+     * Named noise settings may still be unbound while the datapack's preset is decoded.
+     * The generator reads the derived value after registries have finished loading.
+     */
+    private static final class SeaLevelNoiseSettings extends Holder.Reference<NoiseGeneratorSettings> {
+
+        private static final HolderOwner<NoiseGeneratorSettings> OWNER = new HolderOwner<>() {};
+
+        private final Holder.Reference<NoiseGeneratorSettings> source;
+        private final Supplier<NoiseGeneratorSettings> effective;
+
+        private SeaLevelNoiseSettings(Holder.Reference<NoiseGeneratorSettings> source, int seaLevel) {
+            super(Type.STAND_ALONE, OWNER, source.key(), null);
+            this.source = source;
+            this.effective = Suppliers.memoize(() -> copyNoiseSettings(source.value(), seaLevel));
+        }
+
+        @Override
+        public NoiseGeneratorSettings value() {
+            return effective.get();
+        }
+
+        @Override
+        public boolean isBound() {
+            return source.isBound();
+        }
+
+        @Override
+        public boolean is(TagKey<NoiseGeneratorSettings> tag) {
+            return source.is(tag);
+        }
+
+        @Override
+        public Stream<TagKey<NoiseGeneratorSettings>> tags() {
+            return source.tags();
+        }
+
+        @Override
+        public boolean areComponentsBound() {
+            return source.areComponentsBound();
+        }
+
+        @Override
+        public DataComponentMap components() {
+            return source.components();
+        }
     }
 }
