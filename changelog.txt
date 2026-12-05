@@ -1,3 +1,6 @@
+26.3-5.0.1-fabric:
+- Datapacks can override the noise generator's sea level, including for Normal worlds that use another mod's terrain settings.
+
 26.3-5.0.0-fabric:
 - Ported Lost Worlds to Minecraft 26.3 with Fabric.
 
