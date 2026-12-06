@@ -1,3 +1,6 @@
+26.3-5.0.2-fabric:
+- Fixed new Lost Worlds (Wastes) worlds generating oceans in Normal terrain mode.
+
 26.3-5.0.1-fabric:
 - Datapacks can override the noise generator's sea level, including for Normal worlds that use another mod's terrain settings.
 
