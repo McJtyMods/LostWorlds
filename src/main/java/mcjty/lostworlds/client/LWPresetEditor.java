@@ -16,7 +16,9 @@ import net.minecraft.core.RegistryAccess;
 import net.minecraft.core.registries.Registries;
 import net.minecraft.world.level.biome.*;
 import net.minecraft.world.level.chunk.ChunkGenerator;
+import net.minecraft.world.level.dimension.LevelStem;
 import net.minecraft.world.level.levelgen.NoiseGeneratorSettings;
+import net.minecraft.world.level.levelgen.presets.WorldPreset;
 
 import java.util.ArrayList;
 import java.util.Arrays;
@@ -33,14 +35,31 @@ public class LWPresetEditor implements PresetEditor {
 
     @Override
     public Screen createEditScreen(CreateWorldScreen worldScreen, WorldCreationContext context) {
-        ChunkGenerator chunkgenerator = context.selectedDimensions().overworld();
+        ChunkGenerator chunkGenerator = context.selectedDimensions().overworld();
+        LWSettings currentSettings = chunkGenerator instanceof LWChunkGenerator generator ? generator.getLwSettings()
+                : new LWSettings(LostWorldType.ISLANDS, FogColor.NONE, null);
+        Holder<WorldPreset> preset = worldScreen.getUiState().getWorldType().preset();
         RegistryAccess registryaccess = context.worldgenLoadContext();
         HolderGetter<NoiseGeneratorSettings> noisegetter = registryaccess.lookupOrThrow(Registries.NOISE_SETTINGS);
         return new LWScreen(worldScreen, noisegetter, (settings, lwSettings) -> {
-            worldScreen.getUiState().updateDimensions(lostWorldsConfigurator(settings, lwSettings));
-        }, chunkgenerator instanceof LWChunkGenerator generator ? generator.getLwSettings() : new LWSettings(LostWorldType.ISLANDS, FogColor.NONE, null));
+            Integer noiseSeaLevel = getNoiseSeaLevel(lwSettings.type(), currentSettings, preset);
+            LWSettings updatedSettings = new LWSettings(lwSettings.type(), lwSettings.fogColor(), lwSettings.seaLevel(), noiseSeaLevel);
+            worldScreen.getUiState().updateDimensions(lostWorldsConfigurator(settings, updatedSettings));
+        }, currentSettings);
     }
 
+    private static Integer getNoiseSeaLevel(LostWorldType type, LWSettings currentSettings, Holder<WorldPreset> preset) {
+        if (type == currentSettings.type()) {
+            return currentSettings.noiseSeaLevel();
+        }
+        if (preset != null && preset.value().overworld().map(LevelStem::generator).orElse(null) instanceof LWChunkGenerator generator) {
+            LWSettings presetSettings = generator.getLwSettings();
+            if (type == presetSettings.type()) {
+                return presetSettings.noiseSeaLevel();
+            }
+        }
+        return null;
+    }
 
     private WorldCreationContext.DimensionsUpdater lostWorldsConfigurator(NoiseGeneratorSettings settings, LWSettings lwSettings) {
         return (frozen, dimensions) -> {
