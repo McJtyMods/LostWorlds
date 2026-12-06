@@ -7,7 +7,8 @@
         "lwsettings": {
           "type": "normal",
           "fog": "None",
-          "sea_level": -64
+          "sea_level": -64,
+          "noise_sea_level": -64
         },
         "biome_source": {
           "type": "lostworlds:wasted_biomes",
