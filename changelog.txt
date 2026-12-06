@@ -1,3 +1,6 @@
+1.20-1.0.2:
+- Fixed new Lost Worlds (Wastes) worlds generating oceans in Normal terrain mode.
+
 1.20-1.0.1:
 - Datapacks can override the noise generator's sea level, including for Normal worlds that use another mod's terrain settings.
 
